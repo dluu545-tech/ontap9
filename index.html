@@ -327,7 +327,7 @@
     /* Mode Tabs */
     .mode-nav {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(4, 1fr);
       gap: 10px;
       margin-bottom: 18px;
     }
@@ -949,6 +949,11 @@
           <span class="m-icon">📝</span>
           <span class="m-title">Kiểm tra thử (10 điểm)</span>
         </button>
+        <button class="mode-btn" id="tabQuiz10" onclick="switchMode('quiz10')">
+          <span class="m-icon">🎲</span>
+          <span class="m-title">Trắc nghiệm 10 câu</span>
+          <span class="m-sub">Ngẫu nhiên • Thang 10đ</span>
+        </button>
         <button class="mode-btn" id="tabEssay" onclick="switchMode('essay')">
           <span class="m-icon">✍️</span>
           <span class="m-title">Ôn tập Tự luận</span>
@@ -1087,6 +1092,40 @@
         </div>
       </div>
 
+      <!-- CHẾ ĐỘ MỚI: KIỂM TRA THỬ 10 CÂU TRẮC NGHIỆM NGẪU NHIÊN -->
+      <div id="quiz10Area" class="hidden">
+        <div id="quiz10ResultBox" class="result-box hidden">
+          <div style="font-size:2.2rem; margin-bottom:4px;" id="quiz10Emoji">🎉</div>
+          <h3 style="font-size:1.2rem; margin-bottom:6px;" id="quiz10Greeting">Hoàn thành bài kiểm tra 10 câu!</h3>
+          <div class="score-big" id="quiz10Score">0.00 / 10 điểm</div>
+          <p style="color:var(--muted); margin:8px 0 12px;" id="quiz10Detail"></p>
+          <div id="quiz10SyncStatus" class="sync-status hidden" style="margin-bottom:14px;"></div>
+          <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+            <button class="btn btn-primary" onclick="startRandom10Quiz()">🎲 Đề ngẫu nhiên mới (10 câu)</button>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <div class="stats-pill">
+            <span class="pill pill-blue" id="quiz10ProgressPill">Đã chọn: 0/10</span>
+            <span class="pill pill-amber">10 câu ngẫu nhiên • 1,0đ/câu</span>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn btn-outline" style="padding:6px 12px; font-size:0.82rem;" onclick="startRandom10Quiz()">🎲 Đề mới</button>
+            <button class="btn btn-success" id="btnSubmitQuiz10Top" style="padding:6px 14px; font-size:0.85rem;" onclick="submitRandom10Quiz()">✅ Nộp bài</button>
+          </div>
+        </div>
+
+        <div class="q-map" id="quiz10Map"></div>
+        <div id="singleQuiz10Card"></div>
+
+        <div class="nav-bar">
+          <button class="btn btn-outline" id="btnPrevQuiz10" onclick="stepQuiz10(-1)">⬅️ Câu trước (Back)</button>
+          <span class="nav-counter" id="quiz10Counter">Câu 1 / 10</span>
+          <button class="btn btn-primary" id="btnNextQuiz10" onclick="stepQuiz10(1)">Câu tiếp theo (Next) ➡️</button>
+        </div>
+      </div>
+
       <!-- CHẾ ĐỘ 3: ÔN TẬP TỰ LUẬN (NEXT - BACK) -->
       <div id="essayArea" class="hidden">
         <div id="essaySyncStatus" class="sync-status hidden" style="margin-top:0; margin-bottom:14px;"></div>
@@ -1134,6 +1173,15 @@
     let examSubmitted = false;
     let examConfig = { numMcq: 28, numEssay: 1, mcqPt: 0.25, essayPt: 3.0 };
     let currentExamAttemptNumber = 0;
+    let currentExamSessionId = '';
+
+    // Trạng thái Kiểm tra thử 10 câu trắc nghiệm ngẫu nhiên
+    let quiz10Questions = [];
+    let quiz10Idx = 0;
+    let quiz10Answers = {}; // { qId: optIdx }
+    let quiz10Submitted = false;
+    let quiz10AttemptNumber = 0;
+    let quiz10SessionId = '';
 
     // --- QUẢN LÝ SỐ LẦN LÀM & ĐỒNG BỘ GOOGLE APPS SCRIPT ---
     function getStudentStatsKey(cls, stt) {
@@ -1356,10 +1404,12 @@
         if (e.key === 'ArrowLeft') {
           if (currentMode === 'practice') stepPractice(-1);
           else if (currentMode === 'exam' && !document.getElementById('examRunBox').classList.contains('hidden')) stepExam(-1);
+          else if (currentMode === 'quiz10') stepQuiz10(-1);
           else if (currentMode === 'essay') stepEssay(-1);
         } else if (e.key === 'ArrowRight') {
           if (currentMode === 'practice') stepPractice(1);
           else if (currentMode === 'exam' && !document.getElementById('examRunBox').classList.contains('hidden')) stepExam(1);
+          else if (currentMode === 'quiz10') stepQuiz10(1);
           else if (currentMode === 'essay') stepEssay(1);
         }
       });
@@ -1486,14 +1536,20 @@
       currentMode = mode;
       document.getElementById('tabPractice').classList.toggle('active', mode === 'practice');
       document.getElementById('tabExam').classList.toggle('active', mode === 'exam');
+      document.getElementById('tabQuiz10').classList.toggle('active', mode === 'quiz10');
       document.getElementById('tabEssay').classList.toggle('active', mode === 'essay');
 
       document.getElementById('practiceArea').classList.toggle('hidden', mode !== 'practice');
       document.getElementById('examArea').classList.toggle('hidden', mode !== 'exam');
+      document.getElementById('quiz10Area').classList.toggle('hidden', mode !== 'quiz10');
       document.getElementById('essayArea').classList.toggle('hidden', mode !== 'essay');
 
       if (mode === 'practice') renderPractice();
       else if (mode === 'exam') renderExamHistory();
+      else if (mode === 'quiz10') {
+        if (!quiz10Questions.length) startRandom10Quiz();
+        else renderQuiz10();
+      }
       else if (mode === 'essay') renderEssaySingle();
     }
 
@@ -1637,13 +1693,14 @@
       }
 
       let correctCount = 0;
-      const wrongQs = [];
+      const wrongIds = [];
       QUESTIONS.forEach(item => {
         if (practiceAnswers[item.id] !== undefined) {
           if (practiceAnswers[item.id] === item.ans) correctCount++;
-          else wrongQs.push(`C${item.id}`);
+          else wrongIds.push(item.id);
         }
       });
+      wrongIds.sort((a, b) => a - b);
 
       const stats = getStudentStats(currentStudent.cls, currentStudent.stt);
       stats.soLanOnTap += 1;
@@ -1652,28 +1709,35 @@
       const score10 = ((correctCount / QUESTIONS.length) * 10).toFixed(2);
       const lessonVal = document.getElementById('lessonFilter').value;
       const lessonText = lessonVal === 'all' ? 'Ôn tập Trắc nghiệm (Tất cả 42 câu)' : `Ôn tập: ${lessonVal}`;
+      const wrongSummary = wrongIds.length > 0
+        ? `Sai ${wrongIds.length}/${doneCount} câu TN, các câu sai ${wrongIds.join(', ')}`
+        : `Sai 0/${doneCount} câu TN (Đúng toàn bộ)`;
 
       const payload = {
         action: 'saveResult',
+        maPhien: `OT_${currentStudent.cls}_${currentStudent.stt}_${Date.now()}`,
         thoiGian: new Date().toLocaleString('vi-VN'),
         lop: currentStudent.cls,
         stt: currentStudent.stt,
         hoTen: currentStudent.name,
         ngaySinh: currentStudent.dob,
+        chuyenDe: lessonText,
         cheDo: 'Ôn tập Trắc nghiệm',
         loaiBai: 'Ôn tập',
-        chuyenDe: lessonText,
+        lanLamThu: stats.soLanOnTap,
         lanLam: stats.soLanOnTap,
         soLanLam: stats.soLanOnTap,
         soLanOnTap: stats.soLanOnTap,
         soLanKiemTra: stats.soLanKiemTra,
+        diemTN: `${score10}đ (Đúng ${correctCount}/${doneCount} câu)`,
         diem: score10,
         soCauDung: `${correctCount}/${doneCount} (Tổng ${QUESTIONS.length} câu)`,
+        noiDungTL: '',
         noiDungTuLuan: '',
         tuLuan: '',
         baiTuLuan: '',
-        chiTietCauSai: wrongQs.length > 0 ? `Các câu sai: ${wrongQs.join(', ')}` : 'Đúng toàn bộ các câu đã làm',
-        chiTiet: wrongQs.length > 0 ? `Các câu sai: ${wrongQs.join(', ')}` : 'Đúng toàn bộ các câu đã làm'
+        chiTietCauSai: wrongSummary,
+        chiTiet: wrongSummary
       };
 
       await sendToGoogleSheet(payload, 'practiceSyncStatus');
@@ -1769,6 +1833,7 @@
       examEssaySelfScore = {};
       examSubmitted = false;
       currentExamAttemptNumber = 0;
+      currentExamSessionId = `KT_${currentStudent ? currentStudent.cls + '_' + currentStudent.stt : 'HS'}_${Date.now()}`;
 
       document.getElementById('examSetupBox').classList.add('hidden');
       document.getElementById('examRunBox').classList.remove('hidden');
@@ -2003,7 +2068,8 @@
             mcqCorrect++;
             mcqScore += it.points;
           } else {
-            wrongMcqIds.push(`C${it.data.id}`);
+            // Lấy đúng số thứ tự câu trên đề cương (id từ 1 đến 42)
+            wrongMcqIds.push(it.data.id);
           }
         } else {
           const pt = examEssaySelfScore[it.data.id] || 0;
@@ -2012,6 +2078,7 @@
           essaySummaries.push(`[Câu TL ${it.data.id} - ${pt}đ]: ${ansTxt}`);
         }
       });
+      wrongMcqIds.sort((a, b) => a - b);
 
       const finalScore = Math.min(10, +(mcqScore + essayScore).toFixed(2));
       if (isFirstSubmit) {
@@ -2041,27 +2108,35 @@
       // Gửi dữ liệu lên Google Trang tính thông qua Apps Script
       if (currentStudent) {
         const stats = getStudentStats(currentStudent.cls, currentStudent.stt);
+        const wrongExamSummary = wrongMcqIds.length > 0
+          ? `Sai ${wrongMcqIds.length}/${examConfig.numMcq} câu TN, các câu sai ${wrongMcqIds.join(', ')}`
+          : `Sai 0/${examConfig.numMcq} câu TN (Đúng 100%)`;
+
         const payload = {
           action: isFirstSubmit ? 'saveResult' : 'updateResult',
+          maPhien: currentExamSessionId,
           thoiGian: new Date().toLocaleString('vi-VN'),
           lop: currentStudent.cls,
           stt: currentStudent.stt,
           hoTen: currentStudent.name,
           ngaySinh: currentStudent.dob,
+          chuyenDe: `Kiểm tra thử (${examConfig.numMcq} TN + ${examConfig.numEssay} TL)`,
           cheDo: 'Kiểm tra thử',
           loaiBai: 'Kiểm tra thử',
-          chuyenDe: `Kiểm tra thử (${examConfig.numMcq} TN + ${examConfig.numEssay} TL)`,
+          lanLamThu: currentExamAttemptNumber || stats.soLanKiemTra,
           lanLam: currentExamAttemptNumber || stats.soLanKiemTra,
           soLanLam: currentExamAttemptNumber || stats.soLanKiemTra,
           soLanOnTap: stats.soLanOnTap,
           soLanKiemTra: stats.soLanKiemTra,
+          diemTN: `${finalScore.toFixed(2)}đ (TN: ${mcqCorrect}/${examConfig.numMcq})`,
           diem: finalScore.toFixed(2),
           soCauDung: `${mcqCorrect}/${examConfig.numMcq} TN`,
+          noiDungTL: essaySummaries.join('\n---\n'),
           noiDungTuLuan: essaySummaries.join('\n---\n'),
           tuLuan: essaySummaries.join('\n---\n'),
           baiTuLuan: essaySummaries.join('\n---\n'),
-          chiTietCauSai: wrongMcqIds.length > 0 ? `TN sai: ${wrongMcqIds.join(', ')}` : 'TN đúng 100%',
-          chiTiet: wrongMcqIds.length > 0 ? `TN sai: ${wrongMcqIds.join(', ')}` : 'TN đúng 100%'
+          chiTietCauSai: wrongExamSummary,
+          chiTiet: wrongExamSummary
         };
         sendToGoogleSheet(payload, 'examSyncStatus');
       }
@@ -2120,6 +2195,237 @@
       if (!currentStudent || !confirm('Xóa toàn bộ lịch sử điểm kiểm tra thử của em?')) return;
       localStorage.removeItem(`tin9_exam_history_${currentStudent.cls}_${currentStudent.stt}`);
       renderExamHistory();
+    }
+
+    // ==========================================
+    // KIỂM TRA THỬ 10 CÂU TRẮC NGHIỆM NGẪU NHIÊN
+    // ==========================================
+    function startRandom10Quiz() {
+      const count = Math.min(10, QUESTIONS.length);
+      quiz10Questions = shuffleArray(QUESTIONS).slice(0, count);
+      quiz10Idx = 0;
+      quiz10Answers = {};
+      quiz10Submitted = false;
+      quiz10AttemptNumber = 0;
+      quiz10SessionId = `KT10_${currentStudent ? currentStudent.cls + '_' + currentStudent.stt : 'HS'}_${Date.now()}`;
+
+      document.getElementById('quiz10ResultBox').classList.add('hidden');
+      document.getElementById('quiz10SyncStatus').classList.add('hidden');
+      document.getElementById('btnSubmitQuiz10Top').classList.remove('hidden');
+
+      renderQuiz10();
+    }
+
+    function stepQuiz10(delta) {
+      const next = quiz10Idx + delta;
+      if (next >= 0 && next < quiz10Questions.length) {
+        quiz10Idx = next;
+        renderQuiz10();
+      }
+    }
+
+    function jumpQuiz10(idx) {
+      quiz10Idx = idx;
+      renderQuiz10();
+    }
+
+    function selectQuiz10Option(qId, optIdx) {
+      if (quiz10Submitted) return;
+      quiz10Answers[qId] = optIdx;
+      renderQuiz10();
+    }
+
+    function renderQuiz10() {
+      if (!quiz10Questions.length) return;
+      const total = quiz10Questions.length;
+      const q = quiz10Questions[quiz10Idx];
+      const ptPerQ = +(10 / total).toFixed(2);
+
+      const mapEl = document.getElementById('quiz10Map');
+      mapEl.innerHTML = '';
+      let answeredCount = 0;
+
+      quiz10Questions.forEach((item, idx) => {
+        const btn = document.createElement('button');
+        btn.className = 'q-dot';
+        if (idx === quiz10Idx) btn.classList.add('current');
+
+        const chosen = quiz10Answers[item.id];
+        if (chosen !== undefined) {
+          answeredCount++;
+          if (quiz10Submitted) {
+            btn.classList.add(chosen === item.ans ? 'correct' : 'wrong');
+          } else {
+            btn.classList.add('done');
+          }
+        } else if (quiz10Submitted) {
+          btn.classList.add('wrong');
+        }
+
+        btn.textContent = `${idx + 1}`;
+        btn.onclick = () => jumpQuiz10(idx);
+        mapEl.appendChild(btn);
+      });
+
+      document.getElementById('quiz10ProgressPill').textContent = `Đã chọn: ${answeredCount}/${total}`;
+      document.getElementById('btnPrevQuiz10').disabled = quiz10Idx === 0;
+      document.getElementById('btnNextQuiz10').disabled = quiz10Idx === total - 1;
+      document.getElementById('quiz10Counter').textContent = `Câu ${quiz10Idx + 1} / ${total}`;
+
+      const chosen = quiz10Answers[q.id];
+      const hasChosen = chosen !== undefined;
+
+      let optsHtml = '';
+      q.opts.forEach((optText, idx) => {
+        let btnClass = 'opt-btn';
+        let statusIcon = '';
+        if (quiz10Submitted) {
+          if (idx === q.ans) {
+            btnClass += ' correct';
+            statusIcon = '<span class="opt-status-icon">✅</span>';
+          } else if (hasChosen && idx === chosen && chosen !== q.ans) {
+            btnClass += ' wrong';
+            statusIcon = '<span class="opt-status-icon">❌</span>';
+          }
+        } else if (hasChosen && idx === chosen) {
+          btnClass += ' selected';
+        }
+
+        optsHtml += `
+          <button class="${btnClass}" ${quiz10Submitted ? 'disabled' : ''} onclick="selectQuiz10Option(${q.id}, ${idx})">
+            <div class="opt-left">
+              <span class="opt-letter">${LETTERS[idx]}</span>
+              <span>${optText}</span>
+            </div>
+            ${statusIcon}
+          </button>
+        `;
+      });
+
+      let expHtml = '';
+      if (quiz10Submitted) {
+        const ok = hasChosen && chosen === q.ans;
+        expHtml = `
+          <div class="feedback-banner ${ok ? 'ok' : 'bad'}">
+            ${ok ? `✅ Đúng (+${ptPerQ} điểm)` : `❌ Sai (0 điểm) • Đáp án đúng: ${LETTERS[q.ans]}`}
+          </div>
+          <div class="explanation"><strong>💡 Giải thích:</strong> ${q.exp}</div>
+        `;
+      }
+
+      document.getElementById('singleQuiz10Card').innerHTML = `
+        <div class="q-card">
+          <div class="q-meta">
+            <span class="q-num">Câu ${quiz10Idx + 1} / ${total} (Trắc nghiệm ngẫu nhiên • ${ptPerQ} điểm)</span>
+            <span class="q-badge">${q.lesson}</span>
+          </div>
+          <div class="q-text">${q.q}</div>
+          <div class="options-list">${optsHtml}</div>
+          ${expHtml}
+        </div>
+      `;
+    }
+
+    function submitRandom10Quiz() {
+      const total = quiz10Questions.length;
+      if (!total) return;
+      let answeredCount = 0;
+      quiz10Questions.forEach(item => {
+        if (quiz10Answers[item.id] !== undefined) answeredCount++;
+      });
+
+      if (answeredCount < total) {
+        if (!confirm(`Em mới làm ${answeredCount}/${total} câu. Em chắc chắn muốn nộp bài chứ?`)) return;
+      }
+
+      quiz10Submitted = true;
+
+      let correctCount = 0;
+      const wrongIds = [];
+      quiz10Questions.forEach(item => {
+        if (quiz10Answers[item.id] === item.ans) {
+          correctCount++;
+        } else {
+          wrongIds.push(item.id);
+        }
+      });
+      wrongIds.sort((a, b) => a - b);
+
+      const finalScore = Math.min(10, +((correctCount / total) * 10).toFixed(2));
+      playFeedbackSound(finalScore >= 5);
+
+      if (currentStudent) {
+        const stats = getStudentStats(currentStudent.cls, currentStudent.stt);
+        stats.soLanKiemTra += 1;
+        quiz10AttemptNumber = stats.soLanKiemTra;
+        setStudentStats(currentStudent.cls, currentStudent.stt, stats);
+      }
+
+      document.getElementById('btnSubmitQuiz10Top').classList.add('hidden');
+      document.getElementById('quiz10ResultBox').classList.remove('hidden');
+      document.getElementById('quiz10Score').textContent = `${finalScore.toFixed(2)} / 10 điểm`;
+      document.getElementById('quiz10Detail').textContent = `Trắc nghiệm ngẫu nhiên: đúng ${correctCount}/${total} câu`;
+
+      if (finalScore >= 8) {
+        document.getElementById('quiz10Emoji').textContent = '🏆';
+        document.getElementById('quiz10Greeting').textContent = 'Xuất sắc! Em làm bài 10 câu rất tốt!';
+      } else if (finalScore >= 5) {
+        document.getElementById('quiz10Emoji').textContent = '👏';
+        document.getElementById('quiz10Greeting').textContent = 'Đạt yêu cầu! Xem lại giải thích từng câu bên dưới nhé!';
+      } else {
+        document.getElementById('quiz10Emoji').textContent = '💪';
+        document.getElementById('quiz10Greeting').textContent = 'Thử làm thêm đề ngẫu nhiên mới để luyện thêm nhé!';
+      }
+
+      if (currentStudent) {
+        const key = `tin9_exam_history_${currentStudent.cls}_${currentStudent.stt}`;
+        let list = [];
+        try { list = JSON.parse(localStorage.getItem(key)) || []; } catch (e) {}
+        const nowStr = new Date().toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' });
+        list.unshift({
+          time: nowStr,
+          structure: `${total} TN ngẫu nhiên`,
+          mcqDetail: `${correctCount}/${total}`,
+          score: finalScore.toFixed(2)
+        });
+        localStorage.setItem(key, JSON.stringify(list.slice(0, 20)));
+
+        const stats = getStudentStats(currentStudent.cls, currentStudent.stt);
+        const wrongSummary = wrongIds.length > 0
+          ? `Sai ${wrongIds.length}/${total} câu TN (Đề cương câu: ${wrongIds.join(', ')})`
+          : `Sai 0/${total} câu TN (Đúng 100%)`;
+
+        const payload = {
+          action: 'saveResult',
+          maPhien: quiz10SessionId,
+          thoiGian: new Date().toLocaleString('vi-VN'),
+          lop: currentStudent.cls,
+          stt: currentStudent.stt,
+          hoTen: currentStudent.name,
+          ngaySinh: currentStudent.dob,
+          chuyenDe: `Kiểm tra thử 10 câu trắc nghiệm ngẫu nhiên`,
+          cheDo: 'Kiểm tra thử (10 câu TN)',
+          loaiBai: 'Kiểm tra thử',
+          lanLamThu: quiz10AttemptNumber || stats.soLanKiemTra,
+          lanLam: quiz10AttemptNumber || stats.soLanKiemTra,
+          soLanLam: quiz10AttemptNumber || stats.soLanKiemTra,
+          soLanOnTap: stats.soLanOnTap,
+          soLanKiemTra: stats.soLanKiemTra,
+          diemTN: `${finalScore.toFixed(2)}đ (TN: ${correctCount}/${total})`,
+          diem: finalScore.toFixed(2),
+          soCauDung: `${correctCount}/${total} TN`,
+          noiDungTL: '',
+          noiDungTuLuan: '',
+          tuLuan: '',
+          baiTuLuan: '',
+          chiTietCauSai: wrongSummary,
+          chiTiet: wrongSummary
+        };
+        sendToGoogleSheet(payload, 'quiz10SyncStatus');
+      }
+
+      renderQuiz10();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
     // ==========================================
@@ -2262,25 +2568,29 @@
 
       const payload = {
         action: 'saveResult',
+        maPhien: `TL_${currentStudent.cls}_${currentStudent.stt}_${Date.now()}`,
         thoiGian: new Date().toLocaleString('vi-VN'),
         lop: currentStudent.cls,
         stt: currentStudent.stt,
         hoTen: currentStudent.name,
         ngaySinh: currentStudent.dob,
+        chuyenDe: `Ôn tập Tự luận (${answeredEssays.length}/${ESSAYS.length} câu)`,
         cheDo: 'Ôn tập Tự luận',
         loaiBai: 'Ôn tập',
-        chuyenDe: `Ôn tập Tự luận (${answeredEssays.length}/${ESSAYS.length} câu)`,
+        lanLamThu: stats.soLanOnTap,
         lanLam: stats.soLanOnTap,
         soLanLam: stats.soLanOnTap,
         soLanOnTap: stats.soLanOnTap,
         soLanKiemTra: stats.soLanKiemTra,
+        diemTN: 'Ôn tập TL',
         diem: 'Ôn tập TL',
         soCauDung: `${answeredEssays.length}/${ESSAYS.length} câu TL`,
+        noiDungTL: formattedEssays,
         noiDungTuLuan: formattedEssays,
         tuLuan: formattedEssays,
         baiTuLuan: formattedEssays,
-        chiTietCauSai: `Đã viết ${answeredEssays.length}/${ESSAYS.length} câu tự luận`,
-        chiTiet: `Đã viết ${answeredEssays.length}/${ESSAYS.length} câu tự luận`
+        chiTietCauSai: `Ôn tập Tự luận (đã viết ${answeredEssays.length}/${ESSAYS.length} câu)`,
+        chiTiet: `Ôn tập Tự luận (đã viết ${answeredEssays.length}/${ESSAYS.length} câu)`
       };
 
       await sendToGoogleSheet(payload, 'essaySyncStatus');
