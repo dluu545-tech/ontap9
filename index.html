@@ -1931,7 +1931,7 @@
             <div class="essay-prompt">${e.prompt}</div>
             <div class="form-group" style="margin-bottom:0;">
               <label>✍️ Bài làm của em (nhập dàn ý/câu trả lời trước khi nộp bài):</label>
-              <textarea rows="6" placeholder="Nhập nội dung trả lời tự luận của em vào đây..." ${examSubmitted ? 'readonly' : ''} oninput="saveExamEssayText(${e.id}, this.value)">${savedText}</textarea>
+              <textarea rows="6" placeholder="Nhập nội dung trả lời tự luận của em vào đây..." ${examSubmitted ? 'readonly' : ''} oninput="saveExamEssayText(${e.id}, this.value)">${escapeHtmlText(savedText)}</textarea>
             </div>
             ${guideHtml}
           </div>
@@ -2055,9 +2055,7 @@
           soLanKiemTra: stats.soLanKiemTra,
           diem: finalScore.toFixed(2),
           soCauDung: `${mcqCorrect}/${examConfig.numMcq} TN`,
-          baiTuLuan: essaySummaries.join('
----
-'),
+          baiTuLuan: essaySummaries.join('\n---\n'),
           chiTiet: wrongMcqIds.length > 0 ? `TN sai: ${wrongMcqIds.join(', ')}` : 'TN đúng 100%'
         };
         sendToGoogleSheet(payload, 'examSyncStatus');
@@ -2255,9 +2253,7 @@
       const formattedEssays = ESSAYS.map(e => {
         const txt = (essayPracticeTexts[e.id] || '').trim();
         return `Câu ${e.id}: ${txt || '(Chưa làm)'}`;
-      }).join('
-====================
-');
+      }).join('\n====================\n');
 
       const payload = {
         action: 'saveResult',
