@@ -944,17 +944,14 @@
         <button class="mode-btn active" id="tabPractice" onclick="switchMode('practice')">
           <span class="m-icon">📖</span>
           <span class="m-title">Luyện tập từng câu</span>
-          <span class="m-sub">Chuyển Next / Back • Giải thích ngay</span>
         </button>
         <button class="mode-btn" id="tabExam" onclick="switchMode('exam')">
           <span class="m-icon">📝</span>
           <span class="m-title">Kiểm tra thử (10 điểm)</span>
-          <span class="m-sub">Tự chọn số câu TN & TL • Lưu điểm</span>
         </button>
         <button class="mode-btn" id="tabEssay" onclick="switchMode('essay')">
           <span class="m-icon">✍️</span>
           <span class="m-title">Ôn tập Tự luận</span>
-          <span class="m-sub">Có ô ghi bài làm • Lưu trang tính</span>
         </button>
       </div>
 
@@ -1663,16 +1660,19 @@
         stt: currentStudent.stt,
         hoTen: currentStudent.name,
         ngaySinh: currentStudent.dob,
-        cheDo: 'Luyện tập',
+        cheDo: 'Ôn tập Trắc nghiệm',
         loaiBai: 'Ôn tập',
         chuyenDe: lessonText,
+        lanLam: stats.soLanOnTap,
         soLanLam: stats.soLanOnTap,
         soLanOnTap: stats.soLanOnTap,
         soLanKiemTra: stats.soLanKiemTra,
         diem: score10,
-        soCauDung: correctCount,
-        tongSoCau: QUESTIONS.length,
-        baiTuLuan: [],
+        soCauDung: `${correctCount}/${doneCount} (Tổng ${QUESTIONS.length} câu)`,
+        noiDungTuLuan: '',
+        tuLuan: '',
+        baiTuLuan: '',
+        chiTietCauSai: wrongQs.length > 0 ? `Các câu sai: ${wrongQs.join(', ')}` : 'Đúng toàn bộ các câu đã làm',
         chiTiet: wrongQs.length > 0 ? `Các câu sai: ${wrongQs.join(', ')}` : 'Đúng toàn bộ các câu đã làm'
       };
 
@@ -2051,17 +2051,16 @@
           cheDo: 'Kiểm tra thử',
           loaiBai: 'Kiểm tra thử',
           chuyenDe: `Kiểm tra thử (${examConfig.numMcq} TN + ${examConfig.numEssay} TL)`,
+          lanLam: currentExamAttemptNumber || stats.soLanKiemTra,
           soLanLam: currentExamAttemptNumber || stats.soLanKiemTra,
           soLanOnTap: stats.soLanOnTap,
           soLanKiemTra: stats.soLanKiemTra,
           diem: finalScore.toFixed(2),
-          diemTN: +mcqScore.toFixed(2),
-          soCauDungTN: mcqCorrect,
-          tongCauTN: examConfig.numMcq,
-          diemTL: +essayScore.toFixed(2),
-          cauTruc: `${examConfig.numMcq} TN + ${examConfig.numEssay} TL`,
           soCauDung: `${mcqCorrect}/${examConfig.numMcq} TN`,
+          noiDungTuLuan: essaySummaries.join('\n---\n'),
+          tuLuan: essaySummaries.join('\n---\n'),
           baiTuLuan: essaySummaries.join('\n---\n'),
+          chiTietCauSai: wrongMcqIds.length > 0 ? `TN sai: ${wrongMcqIds.join(', ')}` : 'TN đúng 100%',
           chiTiet: wrongMcqIds.length > 0 ? `TN sai: ${wrongMcqIds.join(', ')}` : 'TN đúng 100%'
         };
         sendToGoogleSheet(payload, 'examSyncStatus');
@@ -2161,6 +2160,7 @@
       const item = ESSAYS[essayIdx];
       const isShown = !!essayGuideVisible[item.id];
       const savedDraft = essayPracticeTexts[item.id] || '';
+      const charCount = savedDraft.trim().length;
 
       document.getElementById('singleEssayCard').innerHTML = `
         <div class="essay-card">
@@ -2174,6 +2174,9 @@
           <div class="essay-answer-box">
             <label for="essayDraft_${item.id}">
               <span>✍️ Ô ghi câu trả lời của em:</span>
+              <span id="essayCharCount_${item.id}" style="font-size:0.8rem; font-weight:600; color:var(--muted);">
+                ${charCount > 0 ? `Đã viết ${charCount} ký tự (Tự động lưu nháp)` : 'Chưa nhập nội dung'}
+              </span>
             </label>
             <textarea
               id="essayDraft_${item.id}"
@@ -2214,7 +2217,11 @@
           JSON.stringify(essayPracticeTexts)
         );
       }
-
+      const countEl = document.getElementById(`essayCharCount_${essayId}`);
+      if (countEl) {
+        const len = val.trim().length;
+        countEl.textContent = len > 0 ? `Đã viết ${len} ký tự (Tự động lưu nháp)` : 'Chưa nhập nội dung';
+      }
       // Cập nhật màu nút trên essayMap
       const mapBtns = document.getElementById('essayMap').querySelectorAll('.q-dot');
       ESSAYS.forEach((it, idx) => {
@@ -2248,10 +2255,10 @@
       stats.soLanOnTap += 1;
       setStudentStats(currentStudent.cls, currentStudent.stt, stats);
 
-      let dsTuLuan = ESSAYS.map(e => ({
-        cau: e.id,
-        noiDung: (essayPracticeTexts[e.id] || '').trim()
-      }));
+      const formattedEssays = ESSAYS.map(e => {
+        const txt = (essayPracticeTexts[e.id] || '').trim();
+        return `Câu ${e.id}: ${txt || '(Chưa làm)'}`;
+      }).join('\n====================\n');
 
       const payload = {
         action: 'saveResult',
@@ -2260,15 +2267,19 @@
         stt: currentStudent.stt,
         hoTen: currentStudent.name,
         ngaySinh: currentStudent.dob,
-        cheDo: 'Tự luận',
+        cheDo: 'Ôn tập Tự luận',
         loaiBai: 'Ôn tập',
         chuyenDe: `Ôn tập Tự luận (${answeredEssays.length}/${ESSAYS.length} câu)`,
+        lanLam: stats.soLanOnTap,
         soLanLam: stats.soLanOnTap,
         soLanOnTap: stats.soLanOnTap,
         soLanKiemTra: stats.soLanKiemTra,
         diem: 'Ôn tập TL',
         soCauDung: `${answeredEssays.length}/${ESSAYS.length} câu TL`,
-        baiTuLuan: dsTuLuan,
+        noiDungTuLuan: formattedEssays,
+        tuLuan: formattedEssays,
+        baiTuLuan: formattedEssays,
+        chiTietCauSai: `Đã viết ${answeredEssays.length}/${ESSAYS.length} câu tự luận`,
         chiTiet: `Đã viết ${answeredEssays.length}/${ESSAYS.length} câu tự luận`
       };
 
